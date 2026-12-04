@@ -14,6 +14,7 @@ import { getAddonGroups, addonSelectionLabel, totalAddonPrice } from "@/lib/prod
 import { validateCheckoutLines } from "@/lib/checkout-validation";
 import { getCurrentVendor } from "@/lib/tenant";
 import { scopedOrderIdempotencyKey } from "@/lib/order-idempotency";
+import { isValidCheckoutLocation } from "@/lib/checkout-location";
 
 export type OrderLineInput = {
   unitId: string;
@@ -85,9 +86,7 @@ export async function placeOrder(lines: OrderLineInput[], formData: FormData): P
   const locationLatitude = Number(formData.get("locationLatitude"));
   const locationLongitude = Number(formData.get("locationLongitude"));
   const locationAccuracy = Number(formData.get("locationAccuracy"));
-  if (!locationConsent || !Number.isFinite(locationLatitude) || !Number.isFinite(locationLongitude) ||
-      !Number.isFinite(locationAccuracy) || locationLatitude < -90 || locationLatitude > 90 ||
-      locationLongitude < -180 || locationLongitude > 180 || locationAccuracy <= 0 || locationAccuracy > 1000) {
+  if (!isValidCheckoutLocation(locationConsent, locationLatitude, locationLongitude, locationAccuracy)) {
     return { error: "Precise location verification is required to place an order. Please allow location access and try again." };
   }
   const locationConsentAt = new Date().toISOString();
