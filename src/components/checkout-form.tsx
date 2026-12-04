@@ -86,6 +86,10 @@ export function CheckoutForm({ emptyStates }: { emptyStates: SiteContent["emptyS
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue>("cod");
   const [paymentAccountId, setPaymentAccountId] = useState<string | null>(null);
   const [isGift, setIsGift] = useState(false);
+  const [locationVerified, setLocationVerified] = useState(false);
+  const [locationRequesting, setLocationRequesting] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const locationVerifiedRef = useRef(false);
 
   // placeOrder must only ever be sent what the customer actually saw and
   // approved in the order summary below. resolveCartLines() silently drops
@@ -151,6 +155,62 @@ export function CheckoutForm({ emptyStates }: { emptyStates: SiteContent["emptyS
   // degrades to the previous behaviour (stash the form, send them to signup,
   // resume automatically) rather than dead-ending them at checkout.
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    // A precise GPS fix is required for every order. Browsing and cart use
+    // remain available without location; the browser permission prompt is
+    // only triggered after the customer explicitly checks the disclosure.
+    if (!locationVerifiedRef.current) {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const consent = form.elements.namedItem("locationConsent");
+      if (!(consent instanceof HTMLInputElement) || !consent.checked) {
+        setLocationError("Please agree to share your location to place this order.");
+        return;
+      }
+      if (!navigator.geolocation) {
+        setLocationError("This browser cannot provide GPS location. Please use a device or browser with location services enabled.");
+        return;
+      }
+      setLocationRequesting(true);
+      setLocationError(null);
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(accuracy) ||
+              latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 || accuracy <= 0 || accuracy > 1000) {
+            setLocationRequesting(false);
+            setLocationError("We couldn't verify an accurate GPS location. Please enable device location services and try again.");
+            return;
+          }
+          const values: Record<string, string> = {
+            locationLatitude: String(latitude),
+            locationLongitude: String(longitude),
+            locationAccuracy: String(accuracy),
+          };
+          for (const [name, value] of Object.entries(values)) {
+            const field = form.elements.namedItem(name);
+            if (field instanceof HTMLInputElement) field.value = value;
+          }
+          locationVerifiedRef.current = true;
+          setLocationVerified(true);
+          setLocationRequesting(false);
+          setLocationError(null);
+          form.requestSubmit();
+        },
+        (error) => {
+          setLocationRequesting(false);
+          if (error.code === error.PERMISSION_DENIED) {
+            setLocationError("Location permission was denied. Enable location permission for this website in your browser settings, then try again.");
+          } else if (error.code === error.TIMEOUT) {
+            setLocationError("Location request timed out. Check your GPS/location services and try again.");
+          } else {
+            setLocationError("We couldn't get your location. Turn on device location services and try again.");
+          }
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+      );
+      return;
+    }
+
     // guestSessionRef guards the re-entry from requestSubmit() below: the
     // useUser() hook hasn't re-rendered with the new session yet at that
     // point, so `user` is still null and this would otherwise loop forever.
@@ -307,6 +367,9 @@ export function CheckoutForm({ emptyStates }: { emptyStates: SiteContent["emptyS
       className="grid gap-5 md:grid-cols-[1.2fr_1fr] md:gap-x-10 md:gap-y-0 md:items-start"
     >
       <input type="hidden" name="idempotencyToken" value={idempotencyToken} />
+      <input type="hidden" name="locationLatitude" />
+      <input type="hidden" name="locationLongitude" />
+      <input type="hidden" name="locationAccuracy" />
       <div className="order-1 md:order-1 md:col-start-1 md:row-start-1 min-w-0">
         <div className="bg-surface border border-border-subtle rounded-2xl shadow-brand-sm p-6">
           <h2 className="font-serif text-xl font-bold mb-4">📍 Delivery Details</h2>
@@ -363,6 +426,21 @@ export function CheckoutForm({ emptyStates }: { emptyStates: SiteContent["emptyS
                 <p className="text-xs text-ink-light mt-1.5">We&apos;ll ship straight to the recipient — use their name and address above.</p>
               </div>
             )}
+            <div className="mt-2 rounded-xl border border-border-subtle bg-cream-warm p-4">
+              <div className="flex items-start gap-3">
+                <span aria-hidden="true" className="text-xl">📍</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-sm">Location verification required</p>
+                  <p className="text-xs text-ink-light mt-1">To place an order, allow this website to access your device&apos;s precise location. We use it to help verify the delivery location and share it with the store handling your order. Location is not requested while you browse.</p>
+                  <label className="flex items-start gap-2 mt-3 text-sm cursor-pointer">
+                    <input type="checkbox" name="locationConsent" value="true" required className="mt-0.5 h-4 w-4 accent-mango-orange" />
+                    <span>I agree to share my precise location for this order.</span>
+                  </label>
+                  {locationVerified && <p className="text-xs text-orchard-green font-semibold mt-2">✓ GPS location verified for this checkout</p>}
+                  {locationError && <p role="alert" className="text-xs text-error mt-2">{locationError}</p>}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -423,8 +501,8 @@ export function CheckoutForm({ emptyStates }: { emptyStates: SiteContent["emptyS
 
       <div className="order-5 md:order-5 md:col-start-1 md:row-start-4 min-w-0">
         {state && "error" in state && <p className="text-sm text-error mb-4">{state.error}</p>}
-        <button type="submit" disabled={pending || !idempotencyToken || resolvedLines === null || shippingResolving} className="w-full bg-mango-orange text-white font-semibold py-4 rounded-full transition-transform hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0">
-          {pending ? "Placing Order…" : `${buynowUnitId ? "Buy Now" : "Place Order"} — ${formatPKR(total)}`}
+        <button type="submit" disabled={pending || locationRequesting || !idempotencyToken || resolvedLines === null || shippingResolving} className="w-full bg-mango-orange text-white font-semibold py-4 rounded-full transition-transform hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0">
+          {pending ? "Placing Order…" : locationRequesting ? "Verifying Location…" : `${buynowUnitId ? "Buy Now" : "Place Order"} — ${formatPKR(total)}`}
         </button>
         {!user && !userLoading && (
           <p className="text-xs text-ink-light text-center mt-3">
