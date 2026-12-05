@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 
 type Consent = {
@@ -173,4 +173,3 @@ function Preference({ label, description, checked, onChange, disabled = false }:
   );
 }
 
-import { useState } from "react";
