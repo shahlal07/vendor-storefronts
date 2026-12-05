@@ -10,10 +10,10 @@ type Consent = {
   locationRequests: boolean;
   cameraRequests: boolean;
   updatedAt: string;
-  version: 1;
+  version: 2;
 };
 
-const CONSENT_KEY = "nashemann-consent-v1";
+const CONSENT_KEY = "nashemann-consent-v2";
 const VISITOR_COOKIE = "_nsv";
 const SESSION_KEY = "_nsv_session";
 
@@ -35,14 +35,14 @@ function readConsent(value: string | null): Consent | null {
   if (!value) return null;
   try {
     const parsed = JSON.parse(value) as Consent;
-    if (parsed.version !== 1) return null;
+    if (parsed.version !== 2) return null;
     return parsed;
   } catch {
     return null;
   }
 }
 function saveConsent(value: Omit<Consent, "essential" | "updatedAt" | "version">) {
-  const consent: Consent = { ...value, essential: true, updatedAt: new Date().toISOString(), version: 1 };
+  const consent: Consent = { ...value, essential: true, updatedAt: new Date().toISOString(), version: 2 };
   try { window.localStorage.setItem(CONSENT_KEY, JSON.stringify(consent)); } catch { /* Keep the current page usable when storage is disabled. */ }
   window.dispatchEvent(new Event("nashemann-consent-change"));
 }
