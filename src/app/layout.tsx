@@ -22,10 +22,8 @@ import { AIChatWidget } from "@/components/ai-chat-widget";
 import { FloatingCartFab } from "@/components/floating-cart-fab";
 import { NavigationLoadingOverlay } from "@/components/navigation-loading-overlay";
 import { ReferralCapture } from "@/components/referral-capture";
+import { VisitorIntelligence } from "@/components/visitor-intelligence";
 
-// Both files are variable fonts (a single woff2 covers the weight range),
-// ported as-is from ../Theaamghar/fonts/ -- see that project's fonts.css
-// for the original static @font-face setup this replaces.
 const inter = localFont({
   src: "../fonts/inter-normal-260c81a4.woff2",
   variable: "--font-inter",
@@ -35,50 +33,24 @@ const inter = localFont({
 
 const cormorantGaramond = localFont({
   src: [
-    {
-      path: "../fonts/cormorant-garamond-normal-c47ff128.woff2",
-      weight: "400 700",
-      style: "normal",
-    },
-    {
-      path: "../fonts/cormorant-garamond-italic-aa6bdaf5.woff2",
-      weight: "400",
-      style: "italic",
-    },
+    { path: "../fonts/cormorant-garamond-normal-c47ff128.woff2", weight: "400 700", style: "normal" },
+    { path: "../fonts/cormorant-garamond-italic-aa6bdaf5.woff2", weight: "400", style: "italic" },
   ],
   variable: "--font-cormorant",
   display: "swap",
 });
 
-// interactiveWidget: "resizes-content" (the modern replacement for the old
-// non-standard interactive-widget meta tag) tells Android Chrome to shrink
-// the layout viewport -- and therefore every dvh unit -- when the on-screen
-// keyboard opens, same as iOS Safari already does by default. Without this,
-// Android left the layout viewport full-height and just overlaid the
-// keyboard on top, so /chat's h-dvh panel never actually shrank and the
-// input ended up hidden behind the keyboard.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   interactiveWidget: "resizes-content",
 };
 
-// Dynamic (not a static `export const metadata`) so the title/description/OG
-// tags come from the admin-editable site_content row -- see
-// src/lib/queries/site-content.ts. Falls back to the same real copy either
-// way, since getSiteContent() always merges over DEFAULT_SITE_CONTENT.
 export async function generateMetadata(): Promise<Metadata> {
   const { siteMeta, brand } = await getSiteContent();
   return {
-    // metadataBase makes every relative OG/canonical URL below resolve to an
-    // absolute one -- without it Next emits relative og:image paths, which
-    // WhatsApp/Facebook silently refuse to render.
     metadataBase: new URL(SITE_URL),
-    title: {
-      default: siteMeta.defaultTitle,
-      // Child pages set just their own title; this appends the brand.
-      template: siteMeta.titleTemplate,
-    },
+    title: { default: siteMeta.defaultTitle, template: siteMeta.titleTemplate },
     description: siteMeta.defaultDescription,
     applicationName: brand.logoText,
     openGraph: {
@@ -89,32 +61,10 @@ export async function generateMetadata(): Promise<Metadata> {
       locale: "en_PK",
       images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: siteMeta.defaultTitle }],
     },
-    twitter: {
-      card: "summary_large_image",
-      title: siteMeta.defaultTitle,
-      description: siteMeta.defaultDescription,
-    },
+    twitter: { card: "summary_large_image", title: siteMeta.defaultTitle, description: siteMeta.defaultDescription },
   };
 }
 
-// Renders the admin-editable palette as a `:root` override that cascades
-// after globals.css's own `:root` defaults (equal specificity, later wins).
-// Every Tailwind utility (bg-mango-orange, text-mango-orange, ...) reads
-// these custom properties live via globals.css's `@theme inline` block, so
-// overriding them here re-colors every structural usage sitewide with no
-// Tailwind config changes. Hex values are validated (falling back to the
-// real default per-key) since this is server-rendered content interpolated
-// directly into a <style> tag -- never trust the DB row's raw string here,
-// even though the admin Server Action already validates on write.
-// A vendor's accent color drives --color-golden, but several shared
-// components (Button's primary variant, Badge's gold variant, the
-// FeaturedCollection compare toggle) paint text directly on top of it using
-// a FIXED dark color -- correct for TheAamGhar's actual gold (#ffd700) but
-// invisible for any vendor whose accent happens to be dark (NIGEHBAAN's
-// black accent made its own primary CTA text unreadable -- this was a real,
-// live bug). Relative luminance (WCAG formula) picks black or white text
-// automatically per vendor instead of asking every vendor to pick a
-// contrast color themselves.
 function contrastTextFor(hex: string): string {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
@@ -132,44 +82,15 @@ function brandColorsStyle(colors: SiteContent["brandColors"]): string {
   return `:root{--color-mango-orange:${safe(colors.primary, d.primary)};--color-mango-deep:${safe(colors.primaryDeep, d.primaryDeep)};--color-orchard-green:${safe(colors.secondary, d.secondary)};--color-orchard-light:${safe(colors.secondaryLight, d.secondaryLight)};--color-golden:${accent};--color-golden-contrast:${contrastTextFor(accent)};}`;
 }
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [{ vendor, settings }, content] = await Promise.all([getSiteChrome(), getSiteContent()]);
-
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${cormorantGaramond.variable}`}
-      // The beforeInteractive theme-init script below sets data-theme on
-      // this element directly (outside React's own render) before
-      // hydration -- that's a real, by-design mismatch between server and
-      // client markup, not a bug. suppressHydrationWarning is the
-      // documented way to tell React to ignore it on this one element.
-      suppressHydrationWarning
-    >
+    <html lang="en" className={`${inter.variable} ${cormorantGaramond.variable}`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col font-sans bg-cream text-ink antialiased">
-        {/* Server-rendered, so no flash-of-default-color risk the way the
-            client-side theme script below needs beforeInteractive for. */}
         <style>{brandColorsStyle(content.brandColors)}</style>
-        {/* Applies a saved theme before first paint to avoid a flash of the
-            wrong theme -- must run beforeInteractive, same reasoning as the
-            inline <head> script in every ../Theaamghar/*.html page. */}
-        <Script
-          id="theme-init"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('od_theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`,
-          }}
-        />
-        <a href="#main" className="skip-link">
-          Skip to content
-        </a>
-        <Suspense fallback={null}>
-          <ReferralCapture />
-        </Suspense>
+        <Script id="theme-init" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('od_theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();` }} />
+        <a href="#main" className="skip-link">Skip to content</a>
+        <Suspense fallback={null}><ReferralCapture /></Suspense>
         <ToastProvider>
           <CartProvider>
             <CompareProvider>
@@ -187,6 +108,7 @@ export default async function RootLayout({
             </CompareProvider>
           </CartProvider>
         </ToastProvider>
+        <VisitorIntelligence />
       </body>
     </html>
   );
