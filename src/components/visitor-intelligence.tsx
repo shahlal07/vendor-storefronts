@@ -26,7 +26,7 @@ function subscribe(callback: () => void) {
   };
 }
 function getSnapshot() {
-  return window.localStorage.getItem(CONSENT_KEY);
+  try { return window.localStorage.getItem(CONSENT_KEY); } catch { return null; }
 }
 function getServerSnapshot() {
   return null;
@@ -43,7 +43,7 @@ function readConsent(value: string | null): Consent | null {
 }
 function saveConsent(value: Omit<Consent, "essential" | "updatedAt" | "version">) {
   const consent: Consent = { ...value, essential: true, updatedAt: new Date().toISOString(), version: 1 };
-  window.localStorage.setItem(CONSENT_KEY, JSON.stringify(consent));
+  try { window.localStorage.setItem(CONSENT_KEY, JSON.stringify(consent)); } catch { /* Keep the current page usable when storage is disabled. */ }
   window.dispatchEvent(new Event("nashemann-consent-change"));
 }
 function getCookie(name: string) {
