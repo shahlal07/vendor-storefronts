@@ -14,6 +14,7 @@ import { getAddonGroups, addonSelectionLabel, totalAddonPrice } from "@/lib/prod
 import { validateCheckoutLines } from "@/lib/checkout-validation";
 import { getCurrentVendor } from "@/lib/tenant";
 import { scopedOrderIdempotencyKey } from "@/lib/order-idempotency";
+import { isValidCheckoutLocation } from "@/lib/checkout-location";
 
 export type OrderLineInput = {
   unitId: string;
@@ -81,6 +82,14 @@ export async function placeOrder(lines: OrderLineInput[], formData: FormData): P
   const notes = String(formData.get("notes") ?? "").trim().slice(0, 500);
   const isGift = formData.get("isGift") === "true";
   const giftMessage = isGift ? String(formData.get("giftMessage") ?? "").trim().slice(0, 300) : "";
+  const locationConsent = formData.get("locationConsent") === "true";
+  const locationLatitude = Number(formData.get("locationLatitude"));
+  const locationLongitude = Number(formData.get("locationLongitude"));
+  const locationAccuracy = Number(formData.get("locationAccuracy"));
+  if (!isValidCheckoutLocation(locationConsent, locationLatitude, locationLongitude, locationAccuracy)) {
+    return { error: "Precise location verification is required to place an order. Please allow location access and try again." };
+  }
+  const locationConsentAt = new Date().toISOString();
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!EMAIL_PATTERN.test(email)) return { error: "Enter a valid email address." };
 
@@ -263,7 +272,22 @@ export async function placeOrder(lines: OrderLineInput[], formData: FormData): P
       vendor_id: vendorId,
       idempotency_key: idempotencyKey,
       items: orderItems,
-      delivery: { full_name: fullName, phone, email, address, city, postal_code: postalCode || null, notes: notes || null },
+      delivery: {
+        full_name: fullName,
+        phone,
+        email,
+        address,
+        city,
+        postal_code: postalCode || null,
+        notes: notes || null,
+        location: {
+          latitude: locationLatitude,
+          longitude: locationLongitude,
+          accuracy_m: locationAccuracy,
+          consented_at: locationConsentAt,
+          consent_version: "checkout-location-v1",
+        },
+      },
       subtotal,
       shipping_fee: shippingFee,
       discount_code: appliedCouponCode,
