@@ -6,7 +6,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 function cleanPath(value: unknown) {
   if (typeof value !== "string" || !value.startsWith("/")) return "/";
-  return value.split("?")[0].split("#")[0].slice(0, 512);
+  const path = value.split("?")[0].split("#")[0].slice(0, 512);
+  return path.split("/").map((segment) => {
+    if (segment.length > 48 || /^\\d{5,}$/.test(segment) || /^[a-z0-9_-]{24,}$/i.test(segment)) return "[redacted]";
+    return segment;
+  }).join("/");
 }
 function cleanReferrer(value: unknown) {
   if (typeof value !== "string" || value.length > 255) return null;
