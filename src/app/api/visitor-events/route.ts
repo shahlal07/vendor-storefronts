@@ -40,7 +40,16 @@ export async function POST(request: NextRequest) {
   if (typeof visitorId !== "string" || !UUID.test(visitorId) || typeof sessionId !== "string" || !UUID.test(sessionId)) {
     return NextResponse.json({ error: "Invalid visitor session" }, { status: 400 });
   }
-  if (event !== "page_view" && event !== "heartbeat") return NextResponse.json({ error: "Unsupported event" }, { status: 400 });
+  if (event !== "page_view" && event !== "heartbeat" && event !== "location_capture") return NextResponse.json({ error: "Unsupported event" }, { status: 400 });
+  const isLocationCapture = event === "location_capture";
+  const latitude = body.latitude;
+  const longitude = body.longitude;
+  const accuracyM = body.accuracyM;
+  if (isLocationCapture && (
+    typeof latitude !== "number" || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+    typeof longitude !== "number" || !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+    typeof accuracyM !== "number" || !Number.isFinite(accuracyM) || accuracyM < 0 || accuracyM > 100000
+  )) return NextResponse.json({ error: "Invalid location capture" }, { status: 400 });
 
   const now = new Date().toISOString();
   const headers = request.headers;
@@ -63,6 +72,12 @@ export async function POST(request: NextRequest) {
     region_code: region?.slice(0, 16) ?? null,
     city,
     last_seen: now,
+    ...(isLocationCapture ? {
+      precise_latitude: latitude,
+      precise_longitude: longitude,
+      precise_accuracy_m: accuracyM,
+      precise_location_captured_at: now,
+    } : {}),
   };
 
   const { error: insertError } = await admin.from("visitor_sessions").upsert(
@@ -76,6 +91,12 @@ export async function POST(request: NextRequest) {
     country_code: session.country_code,
     region_code: session.region_code,
     city: session.city,
+    ...(isLocationCapture ? {
+      precise_latitude: latitude,
+      precise_longitude: longitude,
+      precise_accuracy_m: accuracyM,
+      precise_location_captured_at: now,
+    } : {}),
   }).eq("session_id", sessionId);
   if (updateError) return NextResponse.json({ error: "Could not update visit" }, { status: 503 });
 
