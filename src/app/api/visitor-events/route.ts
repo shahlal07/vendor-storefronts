@@ -51,6 +51,9 @@ export async function POST(request: NextRequest) {
     typeof accuracyM !== "number" || !Number.isFinite(accuracyM) || accuracyM < 0 || accuracyM > 100000
   )) return NextResponse.json({ error: "Invalid location capture" }, { status: 400 });
 
+  const preciseLatitude = isLocationCapture ? latitude as number : undefined;
+  const preciseLongitude = isLocationCapture ? longitude as number : undefined;
+  const preciseAccuracyM = isLocationCapture ? accuracyM as number : undefined;
   const now = new Date().toISOString();
   const headers = request.headers;
   const hostname = (host ?? "").toLowerCase().slice(0, 255);
@@ -73,9 +76,9 @@ export async function POST(request: NextRequest) {
     city,
     last_seen: now,
     ...(isLocationCapture ? {
-      precise_latitude: latitude,
-      precise_longitude: longitude,
-      precise_accuracy_m: accuracyM,
+      precise_latitude: preciseLatitude,
+      precise_longitude: preciseLongitude,
+      precise_accuracy_m: preciseAccuracyM,
       precise_location_captured_at: now,
     } : {}),
   };
@@ -92,9 +95,9 @@ export async function POST(request: NextRequest) {
     region_code: session.region_code,
     city: session.city,
     ...(isLocationCapture ? {
-      precise_latitude: latitude,
-      precise_longitude: longitude,
-      precise_accuracy_m: accuracyM,
+      precise_latitude: preciseLatitude,
+      precise_longitude: preciseLongitude,
+      precise_accuracy_m: preciseAccuracyM,
       precise_location_captured_at: now,
     } : {}),
   }).eq("session_id", sessionId);
