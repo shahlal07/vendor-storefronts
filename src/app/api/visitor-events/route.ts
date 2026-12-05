@@ -8,7 +8,7 @@ function cleanPath(value: unknown) {
   if (typeof value !== "string" || !value.startsWith("/")) return "/";
   const path = value.split("?")[0].split("#")[0].slice(0, 512);
   return path.split("/").map((segment) => {
-    if (segment.length > 48 || /^\\d{5,}$/.test(segment) || /^[a-z0-9_-]{24,}$/i.test(segment)) return "[redacted]";
+    if (segment.length > 48 || /^\d{5,}$/.test(segment) || /^[a-z0-9_-]{24,}$/i.test(segment)) return "[redacted]";
     return segment;
   }).join("/");
 }
