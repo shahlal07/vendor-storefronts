@@ -41,7 +41,11 @@ export async function POST(request: NextRequest) {
   const now = new Date().toISOString();
   const headers = request.headers;
   const hostname = (host ?? "").toLowerCase().slice(0, 255);
-  const city = headers.get("x-vercel-ip-city");
+  const rawCity = headers.get("x-vercel-ip-city");
+  let city: string | null = null;
+  if (rawCity) {
+    try { city = decodeURIComponent(rawCity).slice(0, 100); } catch { city = null; }
+  }
   const region = headers.get("x-vercel-ip-country-region");
   const country = headers.get("x-vercel-ip-country");
   const admin = createAdminClient();
@@ -53,7 +57,7 @@ export async function POST(request: NextRequest) {
     referrer_host: cleanReferrer(body.referrer),
     country_code: country?.slice(0, 2) ?? null,
     region_code: region?.slice(0, 16) ?? null,
-    city: city ? decodeURIComponent(city).slice(0, 100) : null,
+    city,
     last_seen: now,
   };
 
